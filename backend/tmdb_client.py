@@ -105,6 +105,8 @@ class TMDBClient:
         self.session.headers.update({"User-Agent": "CineNOVA/1.0"})
         self.last_status: Optional[int] = None
         self.last_error: Optional[str] = None
+        self.config_version: int = 0
+        self._inflight: Dict[tuple, asyncio.Future] = {}
 
     @classmethod
     def get_instance(cls) -> "TMDBClient":
@@ -114,6 +116,10 @@ class TMDBClient:
 
     def set_api_key(self, key: str):
         self.api_key = key.strip()
+        self.cache.clear()
+        self.last_status = None
+        self.last_error = None
+        self.config_version += 1
 
     def has_api_key(self) -> bool:
         return bool(self.api_key and len(self.api_key) > 5 and self.api_key != "your_tmdb_api_key_here")
@@ -132,41 +138,87 @@ class TMDBClient:
             "data": data
         }
 
-    def _sync_request(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-        if not self.has_api_key():
+    def _build_cache_key(self, endpoint: str, params: Dict[str, Any], api_key: str) -> str:
+        key_params = {**params, "api_key": api_key}
+        return f"{endpoint}:{sorted(key_params.items())}"
+
+    def _sync_request(self, endpoint: str, params: Optional[Dict[str, Any]] = None, api_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        active_key = self.api_key if api_key is None else api_key
+        if not self.has_api_key() or not active_key:
             self.last_error = "TMDB API key is not configured"
             return None
 
-        if params is None:
-            params = {}
-        params["api_key"] = self.api_key
+        req_params = dict(params or {})
+        req_params["api_key"] = active_key
 
-        cache_key = f"{endpoint}:{sorted(params.items())}"
+        cache_key = self._build_cache_key(endpoint, req_params, active_key)
         cached = self._get_cache(cache_key)
         if cached is not None:
             return cached
 
         try:
             url = f"{TMDB_BASE_URL}{endpoint}"
-            response = self.session.get(url, params=params, timeout=8.0)
+            response = self.session.get(url, params=req_params, timeout=8.0)
             self.last_status = response.status_code
             if response.status_code == 200:
                 data = response.json()
-                self._set_cache(cache_key, data)
+                if self.api_key == active_key:
+                    self._set_cache(cache_key, data)
                 self.last_error = None
                 return data
             else:
-                masked_endpoint = endpoint
                 self.last_error = f"TMDB returned HTTP {response.status_code}"
-                logger.warning("TMDB API error %d for %s (body: %s)", response.status_code, masked_endpoint, response.text[:150])
+                logger.warning("TMDB API error %d for %s (body: %s)", response.status_code, endpoint, response.text[:150])
                 return None
         except Exception as e:
             self.last_error = f"Connection error: {type(e).__name__}"
-            logger.error("TMDB request exception for %s: %s", endpoint, e)
+            logger.error("TMDB request exception for %s: %s", endpoint, type(e).__name__)
             return None
 
     async def _request(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-        return await asyncio.to_thread(self._sync_request, endpoint, params)
+        if not self.has_api_key():
+            self.last_error = "TMDB API key is not configured"
+            return None
+
+        req_params = dict(params or {})
+        active_key = self.api_key
+        cache_key = self._build_cache_key(endpoint, req_params, active_key)
+        cached = self._get_cache(cache_key)
+        if cached is not None:
+            return cached
+
+        loop = asyncio.get_running_loop()
+        inflight_key = (id(loop), cache_key)
+        existing = self._inflight.get(inflight_key)
+        if existing is not None and not existing.done():
+            return await asyncio.shield(existing)
+
+        task = asyncio.ensure_future(asyncio.to_thread(self._sync_request, endpoint, req_params, active_key))
+        self._inflight[inflight_key] = task
+
+        def _cleanup(_done_task):
+            if self._inflight.get(inflight_key) is task:
+                self._inflight.pop(inflight_key, None)
+
+        task.add_done_callback(_cleanup)
+        return await asyncio.shield(task)
+
+    async def warm_startup_cache(self) -> None:
+        """Warm initial homepage discovery endpoints in background without blocking startup."""
+        if not self.has_api_key():
+            logger.info("Skipping TMDB cache warmup: API key not configured")
+            return
+        try:
+            await asyncio.gather(
+                self.get_trending("all", "day", 1),
+                self.get_popular_movies(1),
+                return_exceptions=True,
+            )
+            logger.info("Background TMDB cache warmup completed (entries=%d)", len(self.cache))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Background TMDB cache warmup failed safely: %s", type(exc).__name__)
 
     async def get_trending(self, media_type: str = "all", time_window: str = "day", page: int = 1) -> Dict[str, Any]:
         res = await self._request(f"/trending/{media_type}/{time_window}", {"page": page})
@@ -255,7 +307,10 @@ class TMDBClient:
         return await self._request(f"/tv/{tv_id}", {"append_to_response": "credits,videos,similar,recommendations"})
 
     async def search_movie_by_title(self, title: str) -> Optional[Dict[str, Any]]:
-        cache_key = f"title_lookup:{title.lower()}"
+        if not self.has_api_key():
+            return None
+        active_key = self.api_key
+        cache_key = f"title_lookup:{active_key}:{title.lower()}"
         cached = self._get_cache(cache_key)
         if cached is not None:
             return cached
@@ -263,7 +318,8 @@ class TMDBClient:
         res = await self._request("/search/movie", {"query": title, "page": 1})
         if res and res.get("results"):
             top = res["results"][0]
-            self._set_cache(cache_key, top)
+            if self.api_key == active_key:
+                self._set_cache(cache_key, top)
             return top
         return None
 

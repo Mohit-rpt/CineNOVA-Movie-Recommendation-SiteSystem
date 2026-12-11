@@ -20,6 +20,42 @@ export const getApiBase = (): string => {
 
 const API_BASE = getApiBase();
 
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes client cache
+const MAX_CACHE_ENTRIES = 160;
+
+interface CacheEntry<T> {
+  expiresAt: number;
+  data: T;
+}
+
+let cacheEpoch = 0;
+const responseCache = new Map<string, CacheEntry<unknown>>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+function getCached<T>(key: string): T | undefined {
+  const entry = responseCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    responseCache.delete(key);
+    return undefined;
+  }
+  return entry.data as T;
+}
+
+function setCached<T>(key: string, data: T): void {
+  if (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey) responseCache.delete(oldestKey);
+  }
+  responseCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+}
+
+export function clearApiCache(): void {
+  cacheEpoch += 1;
+  responseCache.clear();
+  inflightRequests.clear();
+}
+
 /**
  * Resilient fetch helper that handles non-200 responses, network failures,
  * and JSON parse errors gracefully without crashing the UI.
@@ -36,6 +72,59 @@ async function safeFetchJson<T>(url: string, options?: RequestInit, fallback: T 
     console.error(`[CineNOVA API] Network error on ${url}:`, err);
     return fallback;
   }
+}
+
+/**
+ * Deduplicates concurrent identical requests and serves cached results on navigation.
+ * Only caches non-fallback responses from the active configuration epoch.
+ */
+async function cachedFetchJson<T>(
+  cacheKey: string,
+  url: string,
+  options?: RequestInit,
+  fallback: T = null as unknown as T,
+  shouldCache: (val: T) => boolean = (val) => val !== null && val !== undefined
+): Promise<T> {
+  const requestEpoch = cacheEpoch;
+  const cached = getCached<T>(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const existing = inflightRequests.get(cacheKey);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+
+  const fetchOptions: RequestInit | undefined =
+    requestEpoch > 0 && !options?.cache
+      ? { ...options, cache: 'no-store' }
+      : options;
+
+  const reqPromise = (async () => {
+    try {
+      const res = await fetch(url, fetchOptions);
+      if (!res.ok) {
+        console.warn(`[CineNOVA API] HTTP ${res.status} on ${url}`);
+        return fallback;
+      }
+      const data = (await res.json()) as T;
+      if (requestEpoch === cacheEpoch && shouldCache(data)) {
+        setCached(cacheKey, data);
+      }
+      return data;
+    } catch (err) {
+      console.error(`[CineNOVA API] Network error on ${url}:`, err);
+      return fallback;
+    } finally {
+      if (requestEpoch === cacheEpoch) {
+        inflightRequests.delete(cacheKey);
+      }
+    }
+  })();
+
+  inflightRequests.set(cacheKey, reqPromise);
+  return reqPromise;
 }
 
 export const api = {
@@ -56,78 +145,103 @@ export const api = {
       null
     );
     if (!data) throw new Error('Failed to update TMDB key');
+    clearApiCache();
     return data;
   },
 
   // TMDB proxy methods
   async getTrending(mediaType: 'all' | 'movie' | 'tv' = 'all', timeWindow: 'day' | 'week' = 'day', page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: Movie[] }>(
-      `${API_BASE}/tmdb/trending?media_type=${mediaType}&time_window=${timeWindow}&page=${page}`,
+    const url = `${API_BASE}/tmdb/trending?media_type=${mediaType}&time_window=${timeWindow}&page=${page}`;
+    const data = await cachedFetchJson<{ results?: Movie[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return data.results || [];
   },
 
   async getPopularMovies(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/popular-movies?page=${page}`,
+    const url = `${API_BASE}/tmdb/popular-movies?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'movie' }));
   },
 
   async getPopularTV(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/popular-tv?page=${page}`,
+    const url = `${API_BASE}/tmdb/popular-tv?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'tv' }));
   },
 
   async getTopRated(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/top-rated?page=${page}`,
+    const url = `${API_BASE}/tmdb/top-rated?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'movie' }));
   },
 
   async getUpcoming(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/upcoming?page=${page}`,
+    const url = `${API_BASE}/tmdb/upcoming?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'movie' }));
   },
 
   async getBollywood(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/bollywood?page=${page}`,
+    const url = `${API_BASE}/tmdb/bollywood?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'movie' }));
   },
 
   async getKoreanDramas(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/korean-dramas?page=${page}`,
+    const url = `${API_BASE}/tmdb/korean-dramas?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'tv' }));
   },
 
   async getKoreanMovies(page = 1): Promise<Movie[]> {
-    const data = await safeFetchJson<{ results?: any[] }>(
-      `${API_BASE}/tmdb/korean-movies?page=${page}`,
+    const url = `${API_BASE}/tmdb/korean-movies?page=${page}`;
+    const data = await cachedFetchJson<{ results?: any[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     return (data.results || []).map((m: any) => ({ ...m, media_type: 'movie' }));
   },
@@ -144,18 +258,21 @@ export const api = {
   }): Promise<{ results: Movie[]; total_pages?: number }> {
     const query = new URLSearchParams();
     if (params.mediaType) query.set('media_type', params.mediaType);
-    if (params.genreId) query.set('genre_id', String(params.genreId));
+    if (params.genreId !== undefined && params.genreId !== null) query.set('genre_id', String(params.genreId));
     if (params.genreName) query.set('genre_name', params.genreName);
-    if (params.year) query.set('year', String(params.year));
+    if (params.year !== undefined && params.year !== null) query.set('year', String(params.year));
     if (params.sortBy) query.set('sort_by', params.sortBy);
-    if (params.minRating) query.set('min_rating', String(params.minRating));
+    if (params.minRating !== undefined && params.minRating !== null) query.set('min_rating', String(params.minRating));
     if (params.language) query.set('language', params.language);
-    if (params.page) query.set('page', String(params.page));
+    if (params.page !== undefined && params.page !== null) query.set('page', String(params.page));
 
-    const data = await safeFetchJson<{ results?: any[]; total_pages?: number }>(
-      `${API_BASE}/tmdb/discover?${query.toString()}`,
+    const url = `${API_BASE}/tmdb/discover?${query.toString()}`;
+    const data = await cachedFetchJson<{ results?: any[]; total_pages?: number; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [], total_pages: 1 }
+      { results: [], total_pages: 1 },
+      (d) => Boolean(d?.results?.length) && !d.is_fallback
     );
     const mediaType = params.mediaType || 'movie';
     const formatted = (data.results || []).map((m: any) => ({
@@ -167,61 +284,91 @@ export const api = {
 
   async search(query: string, mediaType: 'multi' | 'movie' | 'tv' = 'multi', page = 1): Promise<Movie[]> {
     if (!query.trim()) return [];
-    const data = await safeFetchJson<{ results?: Movie[] }>(
-      `${API_BASE}/tmdb/search?query=${encodeURIComponent(query)}&media_type=${mediaType}&page=${page}`,
+    const url = `${API_BASE}/tmdb/search?query=${encodeURIComponent(query)}&media_type=${mediaType}&page=${page}`;
+    const data = await cachedFetchJson<{ results?: Movie[]; is_fallback?: boolean }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Array.isArray(d?.results) && !d.is_fallback
     );
     return data.results || [];
   },
 
   async getMovieDetail(id: number): Promise<MovieDetail | null> {
-    return safeFetchJson<MovieDetail | null>(`${API_BASE}/tmdb/movie/${id}`, undefined, null);
+    const url = `${API_BASE}/tmdb/movie/${id}`;
+    return cachedFetchJson<(MovieDetail & { is_fallback?: boolean }) | null>(
+      url,
+      url,
+      undefined,
+      null,
+      (d) => Boolean(d) && !d?.is_fallback
+    );
   },
 
   async getTVDetail(id: number): Promise<MovieDetail | null> {
-    return safeFetchJson<MovieDetail | null>(`${API_BASE}/tmdb/tv/${id}`, undefined, null);
+    const url = `${API_BASE}/tmdb/tv/${id}`;
+    return cachedFetchJson<(MovieDetail & { is_fallback?: boolean }) | null>(
+      url,
+      url,
+      undefined,
+      null,
+      (d) => Boolean(d) && !d?.is_fallback
+    );
   },
 
   // Pretrained AI Recommendation methods
   async recommendByMovie(title: string, topN = 12): Promise<Movie[]> {
-    const data = await safeFetchJson<{ recommendations?: Movie[] }>(
-      `${API_BASE}/recommend/movie?title=${encodeURIComponent(title)}&top_n=${topN}`,
+    const url = `${API_BASE}/recommend/movie?title=${encodeURIComponent(title)}&top_n=${topN}`;
+    const data = await cachedFetchJson<{ recommendations?: Movie[] }>(
+      url,
+      url,
       undefined,
-      { recommendations: [] }
+      { recommendations: [] },
+      (d) => Boolean(d?.recommendations?.length)
     );
     return data.recommendations || [];
   },
 
   async recommendByTags(query: string, topN = 12): Promise<Movie[]> {
-    const data = await safeFetchJson<{ recommendations?: Movie[] }>(
-      `${API_BASE}/recommend/tags?query=${encodeURIComponent(query)}&top_n=${topN}`,
+    const url = `${API_BASE}/recommend/tags?query=${encodeURIComponent(query)}&top_n=${topN}`;
+    const data = await cachedFetchJson<{ recommendations?: Movie[] }>(
+      url,
+      url,
       undefined,
-      { recommendations: [] }
+      { recommendations: [] },
+      (d) => Boolean(d?.recommendations?.length)
     );
     return data.recommendations || [];
   },
 
   async recommendPersonalized(titles: string[], topN = 12): Promise<Movie[]> {
     if (!titles.length) return [];
-    const data = await safeFetchJson<{ recommendations?: Movie[] }>(
-      `${API_BASE}/recommend/personalized`,
+    const cacheKey = `personalized:${JSON.stringify([topN, [...titles].map((t) => t.trim()).sort()])}`;
+    const url = `${API_BASE}/recommend/personalized`;
+    const data = await cachedFetchJson<{ recommendations?: Movie[] }>(
+      cacheKey,
+      url,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ titles, top_n: topN }),
       },
-      { recommendations: [] }
+      { recommendations: [] },
+      (d) => Boolean(d?.recommendations?.length)
     );
     return data.recommendations || [];
   },
 
   async searchModelTitles(query: string, limit = 10): Promise<ModelSearchResult[]> {
     if (!query.trim()) return [];
-    const data = await safeFetchJson<{ results?: ModelSearchResult[] }>(
-      `${API_BASE}/model/search?query=${encodeURIComponent(query)}&limit=${limit}`,
+    const url = `${API_BASE}/model/search?query=${encodeURIComponent(query)}&limit=${limit}`;
+    const data = await cachedFetchJson<{ results?: ModelSearchResult[] }>(
+      url,
+      url,
       undefined,
-      { results: [] }
+      { results: [] },
+      (d) => Array.isArray(d?.results)
     );
     return data.results || [];
   },

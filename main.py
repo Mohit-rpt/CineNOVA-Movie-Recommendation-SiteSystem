@@ -1,7 +1,10 @@
 import os
+import re
 import sys
+import asyncio
 import logging
-from typing import List, Optional
+from contextlib import asynccontextmanager
+from typing import List, Optional, Any
 from fastapi import FastAPI, Query, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -20,10 +23,40 @@ from backend.fallback_catalog import FallbackCatalog
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("cinenova.app")
 
+# Initialize singletons
+model_engine = RecommendationEngine.get_instance()
+tmdb_client = TMDBClient.get_instance()
+fallback_catalog = FallbackCatalog.get_instance(model_engine.df) if model_engine.df is not None else None
+
+_HASHED_ASSET_RE = re.compile(
+    r"^/assets/.+-[A-Za-z0-9_-]{8,}\.(?:js|css|mjs|woff2?|png|jpe?g|webp|svg|avif)$"
+)
+_NO_STORE_API_PATHS = {"/api/health", "/api/diagnostics/tmdb", "/api/config/tmdb-key"}
+
+
+def _no_store_json(content: Any) -> JSONResponse:
+    return JSONResponse(content=content, headers={"Cache-Control": "no-store"})
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    warmup_task = asyncio.create_task(tmdb_client.warm_startup_cache())
+    try:
+        yield
+    finally:
+        if not warmup_task.done():
+            warmup_task.cancel()
+            try:
+                await warmup_task
+            except asyncio.CancelledError:
+                pass
+
+
 app = FastAPI(
     title="CineNOVA API",
     description="CineNOVA AI-Powered Movie Discovery & Recommendation Backend",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # CORS configuration
@@ -52,10 +85,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize singletons
-model_engine = RecommendationEngine.get_instance()
-tmdb_client = TMDBClient.get_instance()
-fallback_catalog = FallbackCatalog.get_instance(model_engine.df) if model_engine.df is not None else None
+
+@app.middleware("http")
+async def add_cache_headers(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path in _NO_STORE_API_PATHS:
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    if request.method == "GET" and response.status_code == 200:
+        content_type = response.headers.get("content-type", "")
+        if _HASHED_ASSET_RE.match(path):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/assets/"):
+            response.headers.setdefault("Cache-Control", "public, max-age=300, must-revalidate")
+        elif content_type.startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        elif path.startswith("/api/tmdb/") or path.startswith("/api/recommend/"):
+            response.headers.setdefault("Cache-Control", "private, max-age=120")
+        elif path == "/api/model/search":
+            response.headers.setdefault("Cache-Control", "private, max-age=60")
+    return response
 
 
 class PersonalizedRequest(BaseModel):
@@ -140,16 +191,19 @@ async def recommend_by_movie(title: str = Query(..., min_length=1), top_n: int =
         raw_recs = model_engine.recommend_by_tags(title, top_n=top_n)
 
     if not raw_recs:
-        return {"query": title, "recommendations": [], "count": 0, "message": "No recommendations found for this title"}
+        return _no_store_json({"query": title, "recommendations": [], "count": 0, "message": "No recommendations found for this title"})
 
     # Enrich recommendations with TMDB images/ids if TMDB is configured
     enriched_recs = await tmdb_client.enrich_recommendations(raw_recs)
-    return {
+    payload = {
         "query": title,
         "source": "pretrained_tfidf_cosine_similarity",
         "recommendations": enriched_recs,
         "count": len(enriched_recs)
     }
+    if not tmdb_client.has_api_key():
+        return _no_store_json(payload)
+    return payload
 
 
 @app.get("/api/recommend/tags")
@@ -160,12 +214,15 @@ async def recommend_by_tags(query: str = Query(..., min_length=1), top_n: int = 
 
     raw_recs = model_engine.recommend_by_tags(query, top_n=top_n)
     enriched_recs = await tmdb_client.enrich_recommendations(raw_recs)
-    return {
+    payload = {
         "query": query,
         "source": "pretrained_tfidf_vector_query",
         "recommendations": enriched_recs,
         "count": len(enriched_recs)
     }
+    if not tmdb_client.has_api_key() or not enriched_recs:
+        return _no_store_json(payload)
+    return payload
 
 
 @app.post("/api/recommend/personalized")
@@ -176,12 +233,12 @@ async def recommend_personalized(req: PersonalizedRequest):
 
     raw_recs = model_engine.recommend_personalized_from_watchlist(req.titles, top_n=req.top_n)
     enriched_recs = await tmdb_client.enrich_recommendations(raw_recs)
-    return {
+    return _no_store_json({
         "watchlist_titles": req.titles,
         "source": "composite_user_taste_vector",
         "recommendations": enriched_recs,
         "count": len(enriched_recs)
-    }
+    })
 
 
 # -------------------------------------------------------------
@@ -196,8 +253,8 @@ async def get_trending(media_type: str = "all", time_window: str = "day", page: 
     # Fallback
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("", limit=20, min_rating=7.0)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/popular-movies")
@@ -208,8 +265,8 @@ async def get_popular_movies(page: int = 1):
             return res
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("", limit=20, min_rating=6.5)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/popular-tv")
@@ -222,8 +279,8 @@ async def get_popular_tv(page: int = 1):
         items = fallback_catalog.get_category_movies("Drama", limit=20, min_rating=7.0)
         for it in items:
             it["media_type"] = "tv"
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/top-rated")
@@ -234,8 +291,8 @@ async def get_top_rated(page: int = 1):
             return res
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("", limit=20, min_rating=8.0)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/upcoming")
@@ -246,8 +303,8 @@ async def get_upcoming(page: int = 1):
             return res
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("Action", limit=20, min_rating=6.0)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/bollywood")
@@ -258,8 +315,8 @@ async def get_bollywood(page: int = 1):
             return res
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("Drama", limit=20, min_rating=6.8)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/korean-dramas")
@@ -272,8 +329,8 @@ async def get_korean_dramas(page: int = 1):
         items = fallback_catalog.get_category_movies("Romance", limit=20, min_rating=7.2)
         for it in items:
             it["media_type"] = "tv"
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/korean-movies")
@@ -284,8 +341,8 @@ async def get_korean_movies(page: int = 1):
             return res
     if fallback_catalog:
         items = fallback_catalog.get_category_movies("Thriller", limit=20, min_rating=7.0)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/discover")
@@ -315,8 +372,8 @@ async def discover_titles(
     if fallback_catalog:
         g = genre_name or ""
         items = fallback_catalog.get_category_movies(g, limit=20, min_rating=min_rating or 6.0)
-        return {"results": items, "page": page, "total_pages": 1, "is_fallback": True}
-    return {"results": []}
+        return _no_store_json({"results": items, "page": page, "total_pages": 1, "is_fallback": True})
+    return _no_store_json({"results": []})
 
 
 @app.get("/api/tmdb/search")
@@ -341,7 +398,7 @@ async def search_titles(query: str = Query(..., min_length=1), media_type: str =
             "poster_path": None,
             "backdrop_path": None
         })
-    return {"results": formatted, "page": page, "total_pages": 1, "is_fallback": True}
+    return _no_store_json({"results": formatted, "page": page, "total_pages": 1, "is_fallback": True})
 
 
 @app.get("/api/tmdb/movie/{movie_id}")
@@ -354,7 +411,7 @@ async def get_movie_detail(movie_id: int):
     # Fallback from df if movie_id is within range
     if model_engine.is_loaded and 0 <= movie_id < len(model_engine.df):
         row = model_engine.df.iloc[movie_id]
-        return {
+        return _no_store_json({
             "id": movie_id,
             "title": str(row.get("title", "")),
             "overview": str(row.get("overview", "")),
@@ -368,7 +425,7 @@ async def get_movie_detail(movie_id: int):
             "videos": {"results": []},
             "similar": {"results": []},
             "is_fallback": True
-        }
+        })
 
     raise HTTPException(status_code=404, detail="Movie not found")
 
@@ -387,11 +444,18 @@ async def get_tv_detail(tv_id: int):
 # -------------------------------------------------------------
 frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "dist")
 if os.path.exists(frontend_dist):
-    app.mount("/assets", StaticFiles(directory=os.path.join(frontend_dist, "assets")), name="assets")
+    frontend_dist_real = os.path.realpath(frontend_dist)
+    index_html_path = os.path.join(frontend_dist_real, "index.html")
+    app.mount("/assets", StaticFiles(directory=os.path.join(frontend_dist_real, "assets")), name="assets")
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        file_path = os.path.join(frontend_dist, full_path)
-        if os.path.isfile(file_path):
-            return FileResponse(file_path)
-        return FileResponse(os.path.join(frontend_dist, "index.html"))
+        candidate_path = os.path.realpath(os.path.join(frontend_dist_real, full_path))
+        if (
+            full_path
+            and candidate_path.startswith(frontend_dist_real + os.sep)
+            and os.path.isfile(candidate_path)
+        ):
+            headers = {"Cache-Control": "no-cache"} if candidate_path.endswith(".html") else {"Cache-Control": "public, max-age=3600"}
+            return FileResponse(candidate_path, headers=headers)
+        return FileResponse(index_html_path, headers={"Cache-Control": "no-cache"})
