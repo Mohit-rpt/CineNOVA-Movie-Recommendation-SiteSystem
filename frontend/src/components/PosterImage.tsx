@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Film, ImageOff } from 'lucide-react';
 import { getTmdbImageUrl } from '../utils/image';
 
@@ -6,59 +6,79 @@ interface PosterImageProps {
   path?: string | null;
   title: string;
   className?: string;
-  size?: 'w300' | 'w500' | 'original';
+  size?: 'w300' | 'w342' | 'w500' | 'original';
+  priority?: boolean;
 }
 
-export const PosterImage: React.FC<PosterImageProps> = ({
+export const PosterImage: React.FC<PosterImageProps> = React.memo(({
   path,
   title,
   className = '',
-  size = 'w500'
+  size = 'w342',
+  priority = false,
 }) => {
-  const [hasError, setHasError] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  // Crucial: Reset error and loaded state whenever image source (path/size) changes
-  useEffect(() => {
-    setHasError(false);
-    setIsLoaded(false);
-  }, [path, size]);
-
   const imageUrl = getTmdbImageUrl(path, size);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [errorUrl, setErrorUrl] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
 
-  // Fallback rendering when no path is provided or image loading failed
+  const hasError = Boolean(imageUrl && errorUrl === imageUrl);
+  const isLoaded = Boolean(imageUrl && loadedUrl === imageUrl);
+
+  // Handle cached images where browser marks complete synchronously before onLoad listener fires
+  useEffect(() => {
+    const img = imgRef.current;
+    if (imageUrl && img && img.complete) {
+      if (img.naturalWidth > 0) {
+        setLoadedUrl(imageUrl);
+      } else {
+        setErrorUrl(imageUrl);
+      }
+    }
+  }, [imageUrl]);
+
   if (!imageUrl || hasError) {
     return (
       <div
-        className={`w-full h-full aspect-[2/3] bg-gradient-to-br from-[#191D30] to-[#121525] border border-white/5 flex flex-col items-center justify-center p-4 text-center select-none ${className}`}
+        className={`w-full h-full aspect-[2/3] bg-[#191B20] border border-[#252830] flex flex-col items-center justify-center p-4 text-center select-none ${className}`}
       >
-        <div className="w-12 h-12 rounded-xl bg-violet-600/10 border border-violet-500/20 flex items-center justify-center mb-3 text-violet-400">
-          {hasError ? <ImageOff className="w-6 h-6 text-amber-400/80" /> : <Film className="w-6 h-6 text-violet-400" />}
+        <div className="w-11 h-11 rounded-lg bg-[#202229] border border-[#252830] flex items-center justify-center mb-3">
+          {hasError ? (
+            <ImageOff className="w-5 h-5 text-[#92949C]" />
+          ) : (
+            <Film className="w-5 h-5 text-[#D6A85F]" />
+          )}
         </div>
-        <p className="text-xs font-semibold text-gray-200 line-clamp-3 leading-tight">{title}</p>
-        <span className="text-[10px] text-cyan-400/80 mt-1 uppercase tracking-wider font-mono">
-          {hasError ? 'Image Offline' : 'CineNOVA'}
+        <p className="text-xs font-medium text-[#F3F0E9] line-clamp-3 leading-snug">{title}</p>
+        <span className="text-[10px] text-[#686B75] mt-1.5 uppercase tracking-widest font-medium">
+          {hasError ? 'Poster Unavailable' : 'CineNOVA'}
         </span>
       </div>
     );
   }
 
   return (
-    <div className={`relative w-full h-full aspect-[2/3] overflow-hidden bg-[#121525] ${className}`}>
+    <div className={`relative w-full h-full aspect-[2/3] overflow-hidden bg-[#15171C] ${className}`}>
       {!isLoaded && (
-        <div className="absolute inset-0 bg-gradient-to-r from-[#191D30] via-[#222742] to-[#191D30] animate-pulse" />
+        <div className="absolute inset-0 bg-[#191B20] animate-pulse" />
       )}
       <img
+        ref={imgRef}
         src={imageUrl}
         alt={`${title} poster`}
-        loading="lazy"
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : undefined}
         decoding="async"
-        onLoad={() => setIsLoaded(true)}
-        onError={() => setHasError(true)}
+        width={342}
+        height={513}
+        onLoad={() => setLoadedUrl(imageUrl)}
+        onError={() => setErrorUrl(imageUrl)}
         className={`w-full h-full object-cover transition-opacity duration-300 ${
           isLoaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
     </div>
   );
-};
+});
+
+PosterImage.displayName = 'PosterImage';

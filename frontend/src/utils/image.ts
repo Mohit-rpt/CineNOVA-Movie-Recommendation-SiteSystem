@@ -8,7 +8,7 @@
  */
 export function getTmdbImageUrl(
   path?: string | null,
-  size: 'w300' | 'w500' | 'w780' | 'w1280' | 'original' = 'w500'
+  size: 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w500'
 ): string | null {
   if (!path || typeof path !== 'string') return null;
   const cleanPath = path.trim();

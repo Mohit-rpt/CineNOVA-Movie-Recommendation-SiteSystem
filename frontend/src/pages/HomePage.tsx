@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sparkles, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { Movie } from '../types';
 import { api } from '../services/api';
@@ -12,6 +12,101 @@ interface HomePageProps {
   onNavigateToAiStudio: () => void;
 }
 
+interface LazyDiscoveryRowProps {
+  title: string;
+  subtitle: string;
+  fetcher: () => Promise<Movie[]>;
+  onSelectMovie: (movie: Movie) => void;
+}
+
+const LazyDiscoveryRow: React.FC<LazyDiscoveryRowProps> = React.memo(({
+  title,
+  subtitle,
+  fetcher,
+  onSelectMovie,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const hasTriggeredRef = useRef(false);
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '350px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible || hasTriggeredRef.current) return;
+    hasTriggeredRef.current = true;
+    let mounted = true;
+
+    fetcher()
+      .then((res) => {
+        if (mounted) setMovies(res);
+      })
+      .catch((err) => {
+        console.error(`Failed to load ${title}`, err);
+      })
+      .finally(() => {
+        if (mounted) setIsLoading(false);
+      });
+
+    return () => { mounted = false; };
+  }, [isVisible, fetcher, title]);
+
+  return (
+    <div ref={containerRef} className="min-h-[340px]">
+      {isVisible ? (
+        <MovieRow
+          title={title}
+          subtitle={subtitle}
+          movies={movies}
+          isLoading={isLoading}
+          onSelectMovie={onSelectMovie}
+        />
+      ) : (
+        <section className="py-6 sm:py-8 px-4 sm:px-8 max-w-7xl mx-auto w-full">
+          <div className="mb-4">
+            <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F0E9]">{title}</h3>
+            <p className="text-xs sm:text-sm text-[#92949C] mt-1">{subtitle}</p>
+          </div>
+          <div className="flex gap-3.5 sm:gap-4 overflow-hidden pb-2 pt-1">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex-none w-[144px] sm:w-[172px] md:w-[192px] flex flex-col">
+                <div className="aspect-[2/3] w-full rounded-xl bg-[#191B20] border border-[#252830]" />
+                <div className="mt-2.5 px-0.5 space-y-1.5 min-h-[38px]">
+                  <div className="h-3.5 bg-[#191B20] rounded w-3/4" />
+                  <div className="h-3 bg-[#191B20] rounded w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+});
+
+LazyDiscoveryRow.displayName = 'LazyDiscoveryRow';
+
 export const HomePage: React.FC<HomePageProps> = ({
   onSelectMovie,
   onPlayTrailer,
@@ -24,24 +119,36 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [aiSourceTitle, setAiSourceTitle] = useState<string>('Interstellar');
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Discovery rows
   const [hollywoodMovies, setHollywoodMovies] = useState<Movie[]>([]);
-  const [bollywoodMovies, setBollywoodMovies] = useState<Movie[]>([]);
-  const [topRatedMovies, setTopRatedMovies] = useState<Movie[]>([]);
-  const [popularTV, setPopularTV] = useState<Movie[]>([]);
-  const [koreanDramas, setKoreanDramas] = useState<Movie[]>([]);
-  const [koreanFilms, setKoreanFilms] = useState<Movie[]>([]);
-  const [sciFiMovies, setSciFiMovies] = useState<Movie[]>([]);
-  const [actionMovies, setActionMovies] = useState<Movie[]>([]);
-  const [thrillerMovies, setThrillerMovies] = useState<Movie[]>([]);
-  const [romanceMovies, setRomanceMovies] = useState<Movie[]>([]);
-  const [horrorMovies, setHorrorMovies] = useState<Movie[]>([]);
-  const [comedyMovies, setComedyMovies] = useState<Movie[]>([]);
-  const [animationMovies, setAnimationMovies] = useState<Movie[]>([]);
-
   const [loadingInitial, setLoadingInitial] = useState(true);
+  const aiSeededRef = useRef(false);
 
-  // Load hero and primary rows
+  const loadAiRecommendations = useCallback(async (seedTitle: string) => {
+    setAiLoading(true);
+    try {
+      const watchlist = watchlistService.getWatchlist();
+      if (watchlist.length > 0) {
+        const titles = watchlist.map((m) => m.title || m.name || '').filter(Boolean);
+        const recs = await api.recommendPersonalized(titles, 12);
+        if (recs.length > 0) {
+          setAiRecommendations(recs);
+          setAiSourceTitle('Your Watchlist Taste Profile');
+          return;
+        }
+      }
+
+      const titleToQuery = seedTitle || 'Interstellar';
+      const recs = await api.recommendByMovie(titleToQuery, 12);
+      setAiRecommendations(recs);
+      setAiSourceTitle(titleToQuery);
+    } catch (e) {
+      console.error('Error fetching AI recommendations', e);
+    } finally {
+      setAiLoading(false);
+    }
+  }, []);
+
+  // Load above-the-fold Hero + Trending + Popular + AI row immediately
   useEffect(() => {
     let isMounted = true;
     async function loadPrimaryData() {
@@ -54,119 +161,49 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         setTrendingMovies(trending);
         setHollywoodMovies(popular);
+        setLoadingInitial(false);
 
-        // Featured heroes from trending with backdrops, with fallback to all trending/popular
         const withBackdrops = trending.filter((m) => Boolean(m.backdrop_path || m.poster_path));
         const featured = withBackdrops.length > 0 ? withBackdrops : (trending.length > 0 ? trending : popular);
         setFeaturedMovies(featured.slice(0, 5));
 
-        // Load AI recommendations using watchlist if available, else top trending movie
-        const topSeed = featured[0]?.title || featured[0]?.name || 'Interstellar';
-        await loadAiRecommendations(topSeed);
+        if (!aiSeededRef.current) {
+          aiSeededRef.current = true;
+          const topSeed = featured[0]?.title || featured[0]?.name || 'Interstellar';
+          loadAiRecommendations(topSeed);
+        }
       } catch (err) {
         console.error('Failed to load primary home data', err);
-      } finally {
         if (isMounted) setLoadingInitial(false);
       }
     }
 
     loadPrimaryData();
     return () => { isMounted = false; };
-  }, [trendingTime]);
+  }, [trendingTime, loadAiRecommendations]);
 
-  // Load secondary discovery rows progressively
-  useEffect(() => {
-    let isMounted = true;
-    async function loadSecondaryRows() {
-      try {
-        const [
-          bollywood,
-          topRated,
-          tv,
-          kdrama,
-          kfilm,
-          scifi,
-          action,
-          thriller,
-          romance,
-          horror,
-          comedy,
-          animation
-        ] = await Promise.all([
-          api.getBollywood(1),
-          api.getTopRated(1),
-          api.getPopularTV(1),
-          api.getKoreanDramas(1),
-          api.getKoreanMovies(1),
-          api.discover({ genreId: 878, genreName: 'Science Fiction' }),
-          api.discover({ genreId: 28, genreName: 'Action' }),
-          api.discover({ genreId: 53, genreName: 'Thriller' }),
-          api.discover({ genreId: 10749, genreName: 'Romance' }),
-          api.discover({ genreId: 27, genreName: 'Horror' }),
-          api.discover({ genreId: 35, genreName: 'Comedy' }),
-          api.discover({ genreId: 16, genreName: 'Animation' })
-        ]);
-
-        if (!isMounted) return;
-        setBollywoodMovies(bollywood);
-        setTopRatedMovies(topRated);
-        setPopularTV(tv);
-        setKoreanDramas(kdrama);
-        setKoreanFilms(kfilm);
-        setSciFiMovies(scifi.results || []);
-        setActionMovies(action.results || []);
-        setThrillerMovies(thriller.results || []);
-        setRomanceMovies(romance.results || []);
-        setHorrorMovies(horror.results || []);
-        setComedyMovies(comedy.results || []);
-        setAnimationMovies(animation.results || []);
-      } catch (err) {
-        console.error('Failed to load secondary rows', err);
-      }
-    }
-
-    const timer = setTimeout(loadSecondaryRows, 200);
-    return () => {
-      isMounted = false;
-      clearTimeout(timer);
-    };
-  }, []);
-
-  const loadAiRecommendations = async (seedTitle: string) => {
-    setAiLoading(true);
-    try {
-      const watchlist = watchlistService.getWatchlist();
-      if (watchlist.length > 0) {
-        // Use composite user taste from watchlist!
-        const titles = watchlist.map((m) => m.title || m.name || '').filter(Boolean);
-        const recs = await api.recommendPersonalized(titles, 12);
-        if (recs.length > 0) {
-          setAiRecommendations(recs);
-          setAiSourceTitle('Your Watchlist Taste Profile');
-          return;
-        }
-      }
-
-      // Model recommendation based on seed movie title
-      const titleToQuery = seedTitle || 'Interstellar';
-      const recs = await api.recommendByMovie(titleToQuery, 12);
-      setAiRecommendations(recs);
-      setAiSourceTitle(titleToQuery);
-    } catch (e) {
-      console.error('Error fetching AI recommendations', e);
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const handleRefreshAi = () => {
+  const handleRefreshAi = useCallback(() => {
     const candidates = ['Toy Story', 'Inception', 'The Dark Knight', 'Gladiator', 'Pulp Fiction', 'Avatar', 'Interstellar', 'The Matrix'];
     const randomSeed = candidates[Math.floor(Math.random() * candidates.length)];
     loadAiRecommendations(randomSeed);
-  };
+  }, [loadAiRecommendations]);
+
+  // Stable memoized fetchers for viewport-gated rows
+  const fetchBollywood = useCallback(() => api.getBollywood(1), []);
+  const fetchTopRated = useCallback(() => api.getTopRated(1), []);
+  const fetchPopularTV = useCallback(() => api.getPopularTV(1), []);
+  const fetchKDramas = useCallback(() => api.getKoreanDramas(1), []);
+  const fetchKMovies = useCallback(() => api.getKoreanMovies(1), []);
+  const fetchSciFi = useCallback(() => api.discover({ genreId: 878, genreName: 'Science Fiction' }).then((r) => r.results || []), []);
+  const fetchAction = useCallback(() => api.discover({ genreId: 28, genreName: 'Action' }).then((r) => r.results || []), []);
+  const fetchThriller = useCallback(() => api.discover({ genreId: 53, genreName: 'Thriller' }).then((r) => r.results || []), []);
+  const fetchRomance = useCallback(() => api.discover({ genreId: 10749, genreName: 'Romance' }).then((r) => r.results || []), []);
+  const fetchHorror = useCallback(() => api.discover({ genreId: 27, genreName: 'Horror' }).then((r) => r.results || []), []);
+  const fetchComedy = useCallback(() => api.discover({ genreId: 35, genreName: 'Comedy' }).then((r) => r.results || []), []);
+  const fetchAnimation = useCallback(() => api.discover({ genreId: 16, genreName: 'Animation' }).then((r) => r.results || []), []);
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col min-h-screen bg-[#101114]">
       {/* Featured Cinematic Hero */}
       <HeroBanner
         featuredMovies={featuredMovies}
@@ -174,28 +211,28 @@ export const HomePage: React.FC<HomePageProps> = ({
         onPlayTrailer={onPlayTrailer}
       />
 
-      {/* CORE AI FEATURE: "Recommended For You — CineNOVA AI" */}
-      <div className="relative mt-2 sm:mt-6">
+      {/* Editorial AI Curated Showcase */}
+      <section className="relative mt-6 sm:mt-10 pb-2">
         <div className="max-w-7xl mx-auto px-4 sm:px-8">
-          <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-violet-950/40 via-[#191D30]/80 to-[#121525] border border-violet-500/30 shadow-xl shadow-violet-950/20 backdrop-blur-md">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-violet-600 to-cyan-400 p-[1.5px] flex-none shadow-md shadow-violet-900/30">
-                  <div className="w-full h-full bg-[#121525] rounded-[9px] flex items-center justify-center">
-                    <Sparkles className="w-5 h-5 text-cyan-300 animate-pulse" />
-                  </div>
+          <div className="p-5 sm:p-7 rounded-2xl bg-[#15171C] border border-[#252830] shadow-xl shadow-black/30">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#252830]">
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#191B20] border border-[#D6A85F]/30 flex items-center justify-center flex-none mt-0.5 sm:mt-0">
+                  <Sparkles className="w-5 h-5 text-[#D6A85F]" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                      Recommended For You
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-600/40 text-violet-200 border border-violet-400/40">
-                      CineNOVA AI
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#D6A85F]">
+                      Curated Intelligence
                     </span>
+                    <span className="text-[#686B75]">•</span>
+                    <span className="text-[11px] text-[#92949C]">45,447-Film Similarity Model</span>
                   </div>
-                  <p className="text-xs text-gray-300 mt-0.5">
-                    Trained on 45,447 films • Content-similarity engine based on: <strong className="text-cyan-300">{aiSourceTitle}</strong>
+                  <h2 className="text-xl sm:text-2xl font-bold text-[#F3F0E9] tracking-tight mt-0.5">
+                    Recommended For You
+                  </h2>
+                  <p className="text-xs text-[#92949C] mt-0.5">
+                    Seeded from <strong className="text-[#D6A85F] font-medium">{aiSourceTitle}</strong>
                   </p>
                 </div>
               </div>
@@ -204,32 +241,32 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   onClick={handleRefreshAi}
                   disabled={aiLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 hover:text-white transition-all border border-white/5 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#191B20] hover:bg-[#202229] text-xs font-medium text-[#F3F0E9] transition-colors duration-200 border border-[#252830] hover:border-[#353944] disabled:opacity-45"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#92949C] ${aiLoading ? 'animate-spin text-[#D6A85F]' : ''}`} />
                   Regenerate
                 </button>
                 <button
                   onClick={onNavigateToAiStudio}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white transition-all shadow-md shadow-violet-900/30"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D6A85F] hover:bg-[#E7BD7C] text-xs font-semibold text-[#101114] transition-colors duration-200"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-300" />
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
                   AI Studio
                 </button>
               </div>
             </div>
 
-            {/* AI Recommendations Carousel */}
             <MovieRow
               title=""
               movies={aiRecommendations}
               isLoading={aiLoading}
               onSelectMovie={onSelectMovie}
               isAiRow={true}
+              prioritizeImages={true}
             />
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Row 1: Trending Now with Day/Week Toggle */}
       <MovieRow
@@ -238,20 +275,25 @@ export const HomePage: React.FC<HomePageProps> = ({
         movies={trendingMovies}
         isLoading={loadingInitial}
         onSelectMovie={onSelectMovie}
+        prioritizeImages={true}
         rightAction={
-          <div className="flex items-center bg-[#191D30] rounded-lg p-0.5 border border-white/5 text-xs font-medium">
+          <div className="flex items-center bg-[#15171C] rounded-lg p-0.5 border border-[#252830] text-xs font-medium">
             <button
               onClick={() => setTrendingTime('day')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                trendingTime === 'day' ? 'bg-violet-600 text-white font-semibold shadow-sm' : 'text-gray-400 hover:text-gray-200'
+              className={`px-3 py-1 rounded-md transition-all duration-200 ${
+                trendingTime === 'day'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold'
+                  : 'text-[#92949C] hover:text-[#F3F0E9]'
               }`}
             >
               Today
             </button>
             <button
               onClick={() => setTrendingTime('week')}
-              className={`px-2.5 py-1 rounded-md transition-all ${
-                trendingTime === 'week' ? 'bg-violet-600 text-white font-semibold shadow-sm' : 'text-gray-400 hover:text-gray-200'
+              className={`px-3 py-1 rounded-md transition-all duration-200 ${
+                trendingTime === 'week'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold'
+                  : 'text-[#92949C] hover:text-[#F3F0E9]'
               }`}
             >
               This Week
@@ -269,113 +311,94 @@ export const HomePage: React.FC<HomePageProps> = ({
         onSelectMovie={onSelectMovie}
       />
 
-      {/* Row 3: Bollywood Hits */}
-      <MovieRow
+      {/* Below-the-fold Viewport-Gated Rows */}
+      <LazyDiscoveryRow
         title="Bollywood Hits"
         subtitle="Iconic Hindi cinema, high-energy dramas, and Indian blockbusters"
-        movies={bollywoodMovies}
-        isLoading={bollywoodMovies.length === 0}
+        fetcher={fetchBollywood}
         onSelectMovie={onSelectMovie}
       />
 
-      {/* Row 4: Top Rated Masterpieces */}
-      <MovieRow
-        title="Top Rated Masterpieces"
-        subtitle="Critically acclaimed cinematic history with highest audience praise"
-        movies={topRatedMovies}
-        isLoading={topRatedMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+      <div className="bg-[#15171C]/60 border-y border-[#252830]/70 py-2 my-2">
+        <LazyDiscoveryRow
+          title="Top Rated Masterpieces"
+          subtitle="Critically acclaimed cinema with highest audience praise"
+          fetcher={fetchTopRated}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 5: Popular TV Series */}
-      <MovieRow
-        title="Popular TV Series & Bingeable Hits"
-        subtitle="Top serials, limited series, and streaming sensations"
-        movies={popularTV}
-        isLoading={popularTV.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Popular TV Series & Bingeable Hits"
+          subtitle="Top serials, limited series, and streaming sensations"
+          fetcher={fetchPopularTV}
+          onSelectMovie={onSelectMovie}
+        />
+      </div>
 
-      {/* Row 6: Korean Dramas (K-Dramas) */}
-      <MovieRow
+      <LazyDiscoveryRow
         title="Korean Dramas (K-Dramas)"
         subtitle="Romantic storylines, emotional twists, and sensational Korean series"
-        movies={koreanDramas}
-        isLoading={koreanDramas.length === 0}
+        fetcher={fetchKDramas}
         onSelectMovie={onSelectMovie}
       />
 
-      {/* Row 7: Korean Cinema */}
-      <MovieRow
+      <LazyDiscoveryRow
         title="Korean Cinema & Thrillers"
         subtitle="Groundbreaking auteur cinema and intense Korean feature films"
-        movies={koreanFilms}
-        isLoading={koreanFilms.length === 0}
+        fetcher={fetchKMovies}
         onSelectMovie={onSelectMovie}
       />
 
-      {/* Row 8: Sci-Fi & Cyberpunk */}
-      <MovieRow
-        title="Sci-Fi & Cyberpunk Frontiers"
-        subtitle="Time loops, alternate dimensions, and distant galaxies"
-        movies={sciFiMovies}
-        isLoading={sciFiMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+      <div className="bg-[#15171C]/60 border-t border-[#252830]/70 pt-2 pb-10 mt-2">
+        <LazyDiscoveryRow
+          title="Sci-Fi & Cyberpunk Frontiers"
+          subtitle="Time loops, alternate dimensions, and distant galaxies"
+          fetcher={fetchSciFi}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 9: Action & High Octane Adventure */}
-      <MovieRow
-        title="Action & Adrenaline"
-        subtitle="Explosive spectacles, martial arts, and epic quests"
-        movies={actionMovies}
-        isLoading={actionMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Action & Adrenaline"
+          subtitle="Explosive spectacles, martial arts, and epic quests"
+          fetcher={fetchAction}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 10: Mind-Bending Thrillers */}
-      <MovieRow
-        title="Thriller & Suspense"
-        subtitle="Psychological tension, unexpected twists, and high stakes"
-        movies={thrillerMovies}
-        isLoading={thrillerMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Thriller & Suspense"
+          subtitle="Psychological tension, unexpected twists, and high stakes"
+          fetcher={fetchThriller}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 11: Romance & Drama */}
-      <MovieRow
-        title="Romance & Heartfelt Stories"
-        subtitle="Passionate encounters, romantic comedies, and heartfelt journeys"
-        movies={romanceMovies}
-        isLoading={romanceMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Romance & Heartfelt Stories"
+          subtitle="Passionate encounters, romantic comedies, and heartfelt journeys"
+          fetcher={fetchRomance}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 12: Horror Nights */}
-      <MovieRow
-        title="Horror Nights"
-        subtitle="Supernatural terror, spine-chilling psychological nightmares"
-        movies={horrorMovies}
-        isLoading={horrorMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Horror Nights"
+          subtitle="Supernatural terror and atmospheric psychological nightmares"
+          fetcher={fetchHorror}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 13: Comedy Club */}
-      <MovieRow
-        title="Comedy Club"
-        subtitle="Laugh-out-loud favorites and witty banter"
-        movies={comedyMovies}
-        isLoading={comedyMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Comedy Club"
+          subtitle="Laugh-out-loud favorites and witty banter"
+          fetcher={fetchComedy}
+          onSelectMovie={onSelectMovie}
+        />
 
-      {/* Row 14: Anime & Animation */}
-      <MovieRow
-        title="Anime & Animated Universes"
-        subtitle="Visually stunning animation, anime masterworks, and family epics"
-        movies={animationMovies}
-        isLoading={animationMovies.length === 0}
-        onSelectMovie={onSelectMovie}
-      />
+        <LazyDiscoveryRow
+          title="Anime & Animated Universes"
+          subtitle="Visually stunning animation, anime masterworks, and family epics"
+          fetcher={fetchAnimation}
+          onSelectMovie={onSelectMovie}
+        />
+      </div>
     </div>
   );
 };

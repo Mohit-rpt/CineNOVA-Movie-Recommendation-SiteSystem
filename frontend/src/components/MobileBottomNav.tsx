@@ -27,7 +27,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const items = [
     { id: 'home', label: 'Home', icon: Home },
     { id: 'explore', label: 'Explore', icon: Compass },
-    { id: 'ai-studio', label: 'AI Studio', icon: Sparkles, isAi: true },
+    { id: 'ai-studio', label: 'AI Studio', icon: Sparkles },
     { id: 'search', label: 'Search', icon: Search, isAction: true },
     { id: 'my-list', label: 'My List', icon: Bookmark, count: watchlistCount },
   ];
@@ -35,7 +35,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B0D17]/95 backdrop-blur-lg border-t border-white/10 px-2 py-2"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#101114]/95 backdrop-blur-md border-t border-[#252830] px-2 py-2"
       style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
     >
       <div className="flex items-center justify-around">
@@ -48,10 +48,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               <button
                 key={item.id}
                 onClick={onOpenSearch}
-                className="flex flex-col items-center justify-center py-1 px-2.5 text-gray-400 hover:text-white transition-colors"
+                className={`flex flex-col items-center justify-center py-1 px-2.5 transition-colors duration-200 ${
+                  isActive ? 'text-[#D6A85F] font-semibold' : 'text-[#92949C] hover:text-[#F3F0E9]'
+                }`}
               >
-                <Icon className="w-5 h-5 mb-0.5 text-cyan-400" />
-                <span className="text-[10px] font-medium">{item.label}</span>
+                <Icon className="w-5 h-5 mb-0.5" />
+                <span className="text-[10px]">{item.label}</span>
               </button>
             );
           }
@@ -60,23 +62,16 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`relative flex flex-col items-center justify-center py-1 px-2.5 transition-colors ${
-                isActive
-                  ? item.isAi
-                    ? 'text-cyan-300 font-bold'
-                    : 'text-violet-400 font-bold'
-                  : 'text-gray-400 hover:text-gray-200'
+              className={`relative flex flex-col items-center justify-center py-1 px-2.5 transition-colors duration-200 ${
+                isActive ? 'text-[#D6A85F] font-semibold' : 'text-[#92949C] hover:text-[#F3F0E9]'
               }`}
             >
               <div className="relative">
-                <Icon className={`w-5 h-5 mb-0.5 ${isActive ? (item.isAi ? 'text-cyan-400' : 'text-violet-400') : ''}`} />
+                <Icon className={`w-5 h-5 mb-0.5 ${isActive ? 'text-[#D6A85F]' : ''}`} />
                 {typeof item.count === 'number' && item.count > 0 && (
-                  <span className="absolute -top-1 -right-2 px-1 rounded-full text-[9px] font-bold bg-cyan-400 text-black">
+                  <span className="absolute -top-1 -right-2 px-1 rounded-full text-[9px] font-bold bg-[#D6A85F] text-[#101114]">
                     {item.count}
                   </span>
-                )}
-                {item.isAi && (
-                  <span className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
                 )}
               </div>
               <span className="text-[10px]">{item.label}</span>

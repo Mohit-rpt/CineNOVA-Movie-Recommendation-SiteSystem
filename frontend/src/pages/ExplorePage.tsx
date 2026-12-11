@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { SlidersHorizontal, RotateCcw, Loader2 } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, Loader2, ChevronDown } from 'lucide-react';
 import type { Movie } from '../types';
 import { api } from '../services/api';
 import { MovieCard } from '../components/MovieCard';
@@ -26,6 +26,10 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    setMediaType(initialMediaType);
+  }, [initialMediaType]);
 
   const genres = [
     { id: 28, name: 'Action' },
@@ -111,38 +115,45 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
     fetchExploreMovies(nextPage, true);
   };
 
+  const activeFilterCount =
+    (selectedGenreId ? 1 : 0) +
+    (selectedYear ? 1 : 0) +
+    (minRating ? 1 : 0) +
+    (selectedLanguage ? 1 : 0) +
+    (selectedSort !== 'popularity.desc' ? 1 : 0);
+
   return (
-    <div className="pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto w-full">
+    <div className="pt-24 pb-24 px-4 sm:px-8 max-w-7xl mx-auto w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-2.5">
-            <SlidersHorizontal className="w-7 h-7 text-cyan-400" />
-            Explore & Filter
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#F3F0E9] tracking-tight flex items-center gap-2.5">
+            <SlidersHorizontal className="w-6 h-6 text-[#D6A85F]" />
+            Explore &amp; Filter
           </h1>
-          <p className="text-xs sm:text-sm text-gray-400 mt-1">
-            Browse movies and series by genres, ratings, origins, and release periods.
+          <p className="text-xs sm:text-sm text-[#92949C] mt-1">
+            Browse films and series by genre, rating, language, and release era.
           </p>
         </div>
 
         {/* Media Type Switcher */}
-        <div className="flex items-center bg-[#121525] p-1 rounded-xl border border-white/10 self-start sm:self-auto">
+        <div className="flex items-center bg-[#15171C] p-1 rounded-xl border border-[#252830] self-start sm:self-auto">
           <button
             onClick={() => setMediaType('movie')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 ${
               mediaType === 'movie'
-                ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md'
-                : 'text-gray-400 hover:text-white'
+                ? 'bg-[#D6A85F] text-[#101114] font-semibold'
+                : 'text-[#92949C] hover:text-[#F3F0E9]'
             }`}
           >
             Movies
           </button>
           <button
             onClick={() => setMediaType('tv')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 ${
               mediaType === 'tv'
-                ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md'
-                : 'text-gray-400 hover:text-white'
+                ? 'bg-[#D6A85F] text-[#101114] font-semibold'
+                : 'text-[#92949C] hover:text-[#F3F0E9]'
             }`}
           >
             TV Series
@@ -151,77 +162,105 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
       </div>
 
       {/* Filter Controls Bar */}
-      <div className="bg-[#121525] border border-white/10 rounded-2xl p-4 sm:p-5 mb-8 shadow-xl shadow-black/30">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="bg-[#15171C] border border-[#252830] rounded-2xl p-4 sm:p-6 mb-8 shadow-lg shadow-black/25">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
           {/* Sort By */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">Sort Order</label>
-            <select
-              value={selectedSort}
-              onChange={(e) => setSelectedSort(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#191D30] border border-white/10 text-xs sm:text-sm text-gray-200 focus:outline-none focus:border-violet-500"
-            >
-              {sortOptions.map((s) => (
-                <option key={s.value} value={s.value}>{s.label}</option>
-              ))}
-            </select>
+            <label htmlFor="explore-sort" className="block text-xs font-medium text-[#92949C] mb-1.5">
+              Sort Order
+            </label>
+            <div className="relative">
+              <select
+                id="explore-sort"
+                value={selectedSort}
+                onChange={(e) => setSelectedSort(e.target.value)}
+                className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-lg bg-[#191B20] border border-[#252830] hover:border-[#353944] text-xs sm:text-sm text-[#F3F0E9] focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] transition-colors duration-200"
+              >
+                {sortOptions.map((s) => (
+                  <option key={s.value} value={s.value} className="bg-[#191B20] text-[#F3F0E9]">
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#92949C] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
 
           {/* Language / Region */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">Language / Region</label>
-            <select
-              value={selectedLanguage}
-              onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#191D30] border border-white/10 text-xs sm:text-sm text-gray-200 focus:outline-none focus:border-violet-500"
-            >
-              {languages.map((l) => (
-                <option key={l.code} value={l.code}>{l.label}</option>
-              ))}
-            </select>
+            <label htmlFor="explore-lang" className="block text-xs font-medium text-[#92949C] mb-1.5">
+              Language / Region
+            </label>
+            <div className="relative">
+              <select
+                id="explore-lang"
+                value={selectedLanguage}
+                onChange={(e) => setSelectedLanguage(e.target.value)}
+                className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-lg bg-[#191B20] border border-[#252830] hover:border-[#353944] text-xs sm:text-sm text-[#F3F0E9] focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] transition-colors duration-200"
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-[#191B20] text-[#F3F0E9]">
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#92949C] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
 
           {/* Release Year */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">Release Year</label>
-            <select
-              value={selectedYear || ''}
-              onChange={(e) => setSelectedYear(e.target.value ? Number(e.target.value) : undefined)}
-              className="w-full px-3 py-2 rounded-xl bg-[#191D30] border border-white/10 text-xs sm:text-sm text-gray-200 focus:outline-none focus:border-violet-500"
-            >
-              <option value="">Any Year</option>
-              {years.map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
+            <label htmlFor="explore-year" className="block text-xs font-medium text-[#92949C] mb-1.5">
+              Release Year
+            </label>
+            <div className="relative">
+              <select
+                id="explore-year"
+                value={selectedYear || ''}
+                onChange={(e) => setSelectedYear(e.target.value ? Number(e.target.value) : undefined)}
+                className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-lg bg-[#191B20] border border-[#252830] hover:border-[#353944] text-xs sm:text-sm text-[#F3F0E9] focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] transition-colors duration-200"
+              >
+                <option value="" className="bg-[#191B20] text-[#F3F0E9]">Any Year</option>
+                {years.map((y) => (
+                  <option key={y} value={y} className="bg-[#191B20] text-[#F3F0E9]">{y}</option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#92949C] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
 
           {/* Minimum Rating */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">Minimum Rating</label>
-            <select
-              value={minRating || ''}
-              onChange={(e) => setMinRating(e.target.value ? Number(e.target.value) : undefined)}
-              className="w-full px-3 py-2 rounded-xl bg-[#191D30] border border-white/10 text-xs sm:text-sm text-gray-200 focus:outline-none focus:border-violet-500"
-            >
-              <option value="">Any Rating</option>
-              <option value="8.0">8.0+ ⭐ Masterpieces</option>
-              <option value="7.0">7.0+ ⭐ Acclaimed</option>
-              <option value="6.0">6.0+ ⭐ Good</option>
-            </select>
+            <label htmlFor="explore-rating" className="block text-xs font-medium text-[#92949C] mb-1.5">
+              Minimum Rating
+            </label>
+            <div className="relative">
+              <select
+                id="explore-rating"
+                value={minRating || ''}
+                onChange={(e) => setMinRating(e.target.value ? Number(e.target.value) : undefined)}
+                className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-lg bg-[#191B20] border border-[#252830] hover:border-[#353944] text-xs sm:text-sm text-[#F3F0E9] focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] transition-colors duration-200"
+              >
+                <option value="" className="bg-[#191B20] text-[#F3F0E9]">Any Rating</option>
+                <option value="8.0" className="bg-[#191B20] text-[#F3F0E9]">8.0+ ★ Masterpieces</option>
+                <option value="7.0" className="bg-[#191B20] text-[#F3F0E9]">7.0+ ★ Acclaimed</option>
+                <option value="6.0" className="bg-[#191B20] text-[#F3F0E9]">6.0+ ★ Good</option>
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#92949C] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
         </div>
 
         {/* Genre Chips */}
         <div>
-          <label className="block text-xs font-semibold text-gray-300 mb-2">Filter by Genre</label>
-          <div className="flex flex-wrap gap-1.5">
+          <label className="block text-xs font-medium text-[#92949C] mb-2">Filter by Genre</label>
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={() => { setSelectedGenreId(undefined); setSelectedGenreName(''); }}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border active:scale-[0.98] ${
                 selectedGenreId === undefined
-                  ? 'bg-violet-600 text-white font-semibold shadow-sm'
-                  : 'bg-[#191D30] text-gray-400 hover:text-white'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                  : 'bg-[#191B20] text-[#92949C] hover:text-[#F3F0E9] hover:bg-[#202229] border-[#252830]'
               }`}
             >
               All Genres
@@ -233,10 +272,10 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
                   setSelectedGenreId(g.id);
                   setSelectedGenreName(g.name);
                 }}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border active:scale-[0.98] ${
                   selectedGenreId === g.id
-                    ? 'bg-violet-600 text-white font-semibold shadow-sm border border-violet-400/40'
-                    : 'bg-[#191D30] text-gray-300 hover:text-white border border-white/5'
+                    ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                    : 'bg-[#191B20] text-[#92949C] hover:text-[#F3F0E9] hover:bg-[#202229] border-[#252830]'
                 }`}
               >
                 {g.name}
@@ -245,11 +284,25 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           </div>
         </div>
 
-        {/* Reset Filters */}
-        <div className="flex justify-end pt-3 mt-3 border-t border-white/5">
+        {/* Filter Status & Reset */}
+        <div className="flex items-center justify-between pt-3.5 mt-4 border-t border-[#252830]">
+          <div className="text-xs text-[#92949C]">
+            {activeFilterCount > 0 ? (
+              <span>
+                <strong className="text-[#D6A85F] font-medium">{activeFilterCount}</strong> active{' '}
+                {activeFilterCount === 1 ? 'filter' : 'filters'}
+                {selectedGenreName ? ` · ${selectedGenreName}` : ''}
+                {selectedYear ? ` · ${selectedYear}` : ''}
+                {minRating ? ` · ${minRating}+ ★` : ''}
+              </span>
+            ) : (
+              <span>Showing top {mediaType === 'tv' ? 'series' : 'films'} across all genres</span>
+            )}
+          </div>
           <button
             onClick={handleClearFilters}
-            className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-cyan-400 transition-colors"
+            disabled={activeFilterCount === 0}
+            className="inline-flex items-center gap-1.5 text-xs text-[#92949C] hover:text-[#D6A85F] disabled:opacity-40 transition-colors duration-200"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset all filters
@@ -261,10 +314,12 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
       {loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5">
           {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-2 animate-pulse">
-              <div className="aspect-[2/3] w-full rounded-xl bg-[#191D30] border border-white/5" />
-              <div className="h-4 bg-[#191D30] rounded w-3/4" />
-              <div className="h-3 bg-[#191D30] rounded w-1/2" />
+            <div key={i} className="flex flex-col animate-pulse">
+              <div className="aspect-[2/3] w-full rounded-xl bg-[#191B20] border border-[#252830]" />
+              <div className="mt-2.5 px-0.5 space-y-1.5 min-h-[38px]">
+                <div className="h-3.5 bg-[#191B20] rounded w-3/4" />
+                <div className="h-3 bg-[#191B20] rounded w-1/2" />
+              </div>
             </div>
           ))}
         </div>
@@ -280,27 +335,26 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
             ))}
           </div>
 
-          {/* Load More Button */}
           {hasMore && (
             <div className="text-center pt-4">
               <button
                 onClick={handleLoadMore}
                 disabled={loadingMore}
-                className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-[#191D30] hover:bg-[#222742] border border-white/10 text-white font-semibold text-xs sm:text-sm transition-all shadow-lg hover:border-violet-500/50"
+                className="inline-flex items-center gap-2 px-8 py-3 rounded-lg bg-[#191B20] hover:bg-[#202229] border border-[#252830] hover:border-[#D6A85F]/50 text-[#F3F0E9] font-medium text-xs sm:text-sm transition-all duration-200 disabled:opacity-45"
               >
-                {loadingMore ? <Loader2 className="w-4 h-4 animate-spin text-cyan-400" /> : null}
-                Load More Titles
+                {loadingMore ? <Loader2 className="w-4 h-4 animate-spin text-[#D6A85F]" /> : null}
+                {loadingMore ? 'Loading...' : 'Load More Titles'}
               </button>
             </div>
           )}
         </div>
       ) : (
-        <div className="text-center py-20 text-gray-400 bg-[#121525] rounded-2xl border border-white/5">
-          <p className="text-base font-semibold text-gray-300">No movies match these filters.</p>
-          <p className="text-xs text-gray-500 mt-1">Try resetting or broadening your criteria.</p>
+        <div className="text-center py-20 bg-[#15171C] rounded-2xl border border-[#252830]">
+          <p className="text-base font-semibold text-[#F3F0E9]">No titles match these filters.</p>
+          <p className="text-xs text-[#92949C] mt-1">Try resetting or broadening your selection criteria.</p>
           <button
             onClick={handleClearFilters}
-            className="mt-4 px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-semibold"
+            className="mt-5 px-5 py-2.5 rounded-lg bg-[#D6A85F] hover:bg-[#E7BD7C] text-[#101114] text-xs font-semibold transition-colors duration-200"
           >
             Clear Filters
           </button>

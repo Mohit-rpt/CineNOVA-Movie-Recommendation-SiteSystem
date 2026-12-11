@@ -2,16 +2,45 @@ import type { Movie } from '../types';
 
 const WATCHLIST_STORAGE_KEY = 'cinenova_watchlist_v1';
 
+let cachedWatchlist: Movie[] | null = null;
+let cachedWatchlistIds: Set<number> | null = null;
+
+function syncCacheFromStorage(): Movie[] {
+  try {
+    const data = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!data) {
+      cachedWatchlist = [];
+      cachedWatchlistIds = new Set();
+      return cachedWatchlist;
+    }
+    const parsed = JSON.parse(data);
+    cachedWatchlist = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    cachedWatchlist = [];
+  }
+  cachedWatchlistIds = new Set(
+    cachedWatchlist
+      .map((item) => item.id || item.tmdb_id)
+      .filter((id): id is number => typeof id === 'number' && id > 0)
+  );
+  return cachedWatchlist;
+}
+
+function updateCache(list: Movie[]): void {
+  cachedWatchlist = list;
+  cachedWatchlistIds = new Set(
+    list
+      .map((item) => item.id || item.tmdb_id)
+      .filter((id): id is number => typeof id === 'number' && id > 0)
+  );
+  localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent('cinenova_watchlist_updated'));
+}
+
 export const watchlistService = {
   getWatchlist(): Movie[] {
-    try {
-      const data = localStorage.getItem(WATCHLIST_STORAGE_KEY);
-      if (!data) return [];
-      const parsed = JSON.parse(data);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+    if (cachedWatchlist !== null) return cachedWatchlist;
+    return syncCacheFromStorage();
   },
 
   addToWatchlist(movie: Movie): boolean {
@@ -19,11 +48,9 @@ export const watchlistService = {
     const movieKey = movie.id || movie.tmdb_id;
     if (!movieKey) return false;
 
-    const exists = list.some(item => (item.id || item.tmdb_id) === movieKey);
-    if (!exists) {
+    if (!this.isInWatchlist(movieKey)) {
       const updated = [movie, ...list];
-      localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new CustomEvent('cinenova_watchlist_updated'));
+      updateCache(updated);
       return true;
     }
     return false;
@@ -31,9 +58,8 @@ export const watchlistService = {
 
   removeFromWatchlist(id: number): boolean {
     const list = this.getWatchlist();
-    const updated = list.filter(item => (item.id || item.tmdb_id) !== id);
-    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent('cinenova_watchlist_updated'));
+    const updated = list.filter((item) => (item.id || item.tmdb_id) !== id);
+    updateCache(updated);
     return true;
   },
 
@@ -42,25 +68,33 @@ export const watchlistService = {
     if (!movieKey) return false;
     if (this.isInWatchlist(movieKey)) {
       this.removeFromWatchlist(movieKey);
-      return false; // Removed
+      return false;
     } else {
       this.addToWatchlist(movie);
-      return true; // Added
+      return true;
     }
   },
 
   isInWatchlist(id: number): boolean {
-    const list = this.getWatchlist();
-    return list.some(item => (item.id || item.tmdb_id) === id);
+    if (cachedWatchlistIds === null) {
+      syncCacheFromStorage();
+    }
+    return cachedWatchlistIds!.has(id);
   },
 
   subscribe(callback: () => void): () => void {
-    const handler = () => callback();
-    window.addEventListener('cinenova_watchlist_updated', handler);
-    window.addEventListener('storage', handler);
+    const localHandler = () => callback();
+    const storageHandler = (e: StorageEvent) => {
+      if (e.key === WATCHLIST_STORAGE_KEY || e.key === null) {
+        syncCacheFromStorage();
+        callback();
+      }
+    };
+    window.addEventListener('cinenova_watchlist_updated', localHandler);
+    window.addEventListener('storage', storageHandler);
     return () => {
-      window.removeEventListener('cinenova_watchlist_updated', handler);
-      window.removeEventListener('storage', handler);
+      window.removeEventListener('cinenova_watchlist_updated', localHandler);
+      window.removeEventListener('storage', storageHandler);
     };
   }
 };

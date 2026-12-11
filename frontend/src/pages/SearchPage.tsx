@@ -60,24 +60,24 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   };
 
   return (
-    <div className="pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto w-full">
+    <div className="pt-24 pb-24 px-4 sm:px-8 max-w-7xl mx-auto w-full">
       {/* Search Bar Input */}
-      <div className="max-w-3xl mx-auto mb-8">
+      <div className="max-w-3xl mx-auto mb-10">
         <div className="relative flex items-center">
-          <Search className="w-5 h-5 text-cyan-400 absolute left-4 pointer-events-none" />
+          <Search className="w-5 h-5 text-[#D6A85F] absolute left-4 pointer-events-none" />
           <input
             ref={inputRef}
             type="text"
             placeholder="Search movies, series, titles, or actors..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full pl-12 pr-12 py-3.5 sm:py-4 rounded-2xl bg-[#121525] border border-white/10 text-white placeholder-gray-500 text-sm sm:text-base focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 shadow-xl transition-all"
+            className="w-full pl-12 pr-12 py-3.5 sm:py-4 rounded-xl bg-[#15171C] border border-[#252830] text-[#F3F0E9] placeholder-[#686B75] text-sm sm:text-base focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] shadow-lg shadow-black/25 transition-colors duration-200"
           />
           {query && (
             <button
               onClick={handleClear}
               aria-label="Clear search query"
-              className="absolute right-4 p-1 rounded-full text-gray-400 hover:text-white transition-colors"
+              className="absolute right-4 p-1 rounded-full text-[#92949C] hover:text-[#F3F0E9] transition-colors duration-200"
             >
               <X className="w-5 h-5" />
             </button>
@@ -85,34 +85,34 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         </div>
 
         {/* Media Filter Tabs */}
-        <div className="flex items-center justify-between mt-3 px-1">
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-between mt-3.5 px-0.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setMediaFilter('multi')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
                 mediaFilter === 'multi'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-gray-400 hover:text-white bg-[#121525]'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                  : 'text-[#92949C] hover:text-[#F3F0E9] bg-[#15171C] border-[#252830]'
               }`}
             >
               All Results
             </button>
             <button
               onClick={() => setMediaFilter('movie')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
                 mediaFilter === 'movie'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-gray-400 hover:text-white bg-[#121525]'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                  : 'text-[#92949C] hover:text-[#F3F0E9] bg-[#15171C] border-[#252830]'
               }`}
             >
               Movies
             </button>
             <button
               onClick={() => setMediaFilter('tv')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
                 mediaFilter === 'tv'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-gray-400 hover:text-white bg-[#121525]'
+                  ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                  : 'text-[#92949C] hover:text-[#F3F0E9] bg-[#15171C] border-[#252830]'
               }`}
             >
               TV Series
@@ -120,7 +120,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           </div>
 
           {results.length > 0 && (
-            <span className="text-xs text-gray-400 font-mono">
+            <span className="text-xs text-[#92949C] font-mono">
               {results.length} found
             </span>
           )}
@@ -130,8 +130,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       {/* Suggested Trending Searches when query is empty */}
       {!query && (
         <div className="max-w-2xl mx-auto mb-16 text-center">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-            <TrendingUp className="w-4 h-4 text-cyan-400" />
+          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#92949C] uppercase tracking-wider mb-4">
+            <TrendingUp className="w-4 h-4 text-[#D6A85F]" />
             Trending Searches on CineNOVA
           </div>
           <div className="flex flex-wrap justify-center gap-2">
@@ -139,7 +139,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               <button
                 key={title}
                 onClick={() => setQuery(title)}
-                className="px-3.5 py-1.5 rounded-xl bg-[#121525] hover:bg-[#191D30] border border-white/5 hover:border-violet-500/40 text-xs text-gray-300 hover:text-white transition-all"
+                className="px-3.5 py-1.5 rounded-lg bg-[#15171C] hover:bg-[#202229] border border-[#252830] hover:border-[#D6A85F]/50 text-xs text-[#F3F0E9] transition-all duration-200"
               >
                 {title}
               </button>
@@ -152,10 +152,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       {isLoading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5">
           {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-2 animate-pulse">
-              <div className="aspect-[2/3] w-full rounded-xl bg-[#191D30] border border-white/5" />
-              <div className="h-4 bg-[#191D30] rounded w-3/4" />
-              <div className="h-3 bg-[#191D30] rounded w-1/2" />
+            <div key={i} className="flex flex-col animate-pulse">
+              <div className="aspect-[2/3] w-full rounded-xl bg-[#191B20] border border-[#252830]" />
+              <div className="mt-2.5 px-0.5 space-y-1.5 min-h-[38px]">
+                <div className="h-3.5 bg-[#191B20] rounded w-3/4" />
+                <div className="h-3 bg-[#191B20] rounded w-1/2" />
+              </div>
             </div>
           ))}
         </div>
@@ -170,10 +172,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           ))}
         </div>
       ) : hasSearched ? (
-        <div className="text-center py-20 bg-[#121525] rounded-2xl border border-white/5 max-w-xl mx-auto p-8">
-          <Film className="w-10 h-10 text-gray-500 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-gray-200">No titles found for "{query}"</h3>
-          <p className="text-xs text-gray-400 mt-1">
+        <div className="text-center py-20 bg-[#15171C] rounded-2xl border border-[#252830] max-w-xl mx-auto p-8">
+          <Film className="w-10 h-10 text-[#686B75] mx-auto mb-3" />
+          <h3 className="text-base font-semibold text-[#F3F0E9]">No titles found for &quot;{query}&quot;</h3>
+          <p className="text-xs text-[#92949C] mt-1.5">
             Check the spelling or try searching for a different keyword, director, or franchise.
           </p>
         </div>

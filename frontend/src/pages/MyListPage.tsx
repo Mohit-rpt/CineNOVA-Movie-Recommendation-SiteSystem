@@ -53,16 +53,16 @@ export const MyListPage: React.FC<MyListPageProps> = ({
   });
 
   return (
-    <div className="pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto w-full">
+    <div className="pt-24 pb-24 px-4 sm:px-8 max-w-7xl mx-auto w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-2.5">
-            <Bookmark className="w-7 h-7 text-cyan-400" />
-            My List & Watchlist
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#F3F0E9] tracking-tight flex items-center gap-2.5">
+            <Bookmark className="w-6 h-6 text-[#D6A85F]" />
+            My List &amp; Watchlist
           </h1>
-          <p className="text-xs sm:text-sm text-gray-400 mt-1">
-            {watchlist.length} titles saved to your private CineNOVA watchlist.
+          <p className="text-xs sm:text-sm text-[#92949C] mt-1">
+            {watchlist.length} {watchlist.length === 1 ? 'title' : 'titles'} saved to your private CineNOVA watchlist.
           </p>
         </div>
 
@@ -71,9 +71,9 @@ export const MyListPage: React.FC<MyListPageProps> = ({
           <button
             onClick={handleGenerateTasteRecs}
             disabled={loadingRecs}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-violet-900/30 self-start sm:self-auto disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D6A85F] hover:bg-[#E7BD7C] text-[#101114] font-semibold text-xs sm:text-sm transition-colors duration-200 self-start sm:self-auto disabled:opacity-45"
           >
-            {loadingRecs ? <Loader2 className="w-4 h-4 animate-spin text-cyan-300" /> : <Sparkles className="w-4 h-4 text-cyan-300" />}
+            {loadingRecs ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             Get AI Recommendations from My List
           </button>
         )}
@@ -84,30 +84,30 @@ export const MyListPage: React.FC<MyListPageProps> = ({
         <div className="flex items-center gap-2 mb-8">
           <button
             onClick={() => setFilter('all')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
               filter === 'all'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'bg-[#121525] text-gray-400 hover:text-white'
+                ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                : 'bg-[#15171C] text-[#92949C] hover:text-[#F3F0E9] border-[#252830]'
             }`}
           >
             All Titles ({watchlist.length})
           </button>
           <button
             onClick={() => setFilter('movie')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
               filter === 'movie'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'bg-[#121525] text-gray-400 hover:text-white'
+                ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                : 'bg-[#15171C] text-[#92949C] hover:text-[#F3F0E9] border-[#252830]'
             }`}
           >
             Movies
           </button>
           <button
             onClick={() => setFilter('tv')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
               filter === 'tv'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'bg-[#121525] text-gray-400 hover:text-white'
+                ? 'bg-[#D6A85F] text-[#101114] font-semibold border-[#D6A85F]'
+                : 'bg-[#15171C] text-[#92949C] hover:text-[#F3F0E9] border-[#252830]'
             }`}
           >
             Series
@@ -117,7 +117,7 @@ export const MyListPage: React.FC<MyListPageProps> = ({
 
       {/* Grid of Saved Movies */}
       {filteredMovies.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 mb-16">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 mb-12">
           {filteredMovies.map((movie) => (
             <MovieCard
               key={`${movie.id || movie.tmdb_id}-${movie.title || movie.name}`}
@@ -127,39 +127,39 @@ export const MyListPage: React.FC<MyListPageProps> = ({
           ))}
         </div>
       ) : watchlist.length > 0 ? (
-        <div className="text-center py-16 text-gray-400">
+        <div className="text-center py-16 text-[#92949C] bg-[#15171C] rounded-2xl border border-[#252830]">
           No {filter === 'tv' ? 'series' : 'movies'} saved in your list.
         </div>
       ) : (
         /* Empty State */
-        <div className="text-center py-24 bg-[#121525] rounded-3xl border border-white/5 max-w-2xl mx-auto p-8 mb-16 shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-violet-600/10 border border-violet-500/20 flex items-center justify-center text-violet-400 mx-auto mb-4">
-            <Bookmark className="w-8 h-8" />
+        <div className="text-center py-20 bg-[#15171C] rounded-2xl border border-[#252830] max-w-2xl mx-auto p-8 mb-12 shadow-xl shadow-black/25">
+          <div className="w-14 h-14 rounded-xl bg-[#191B20] border border-[#252830] flex items-center justify-center text-[#D6A85F] mx-auto mb-4">
+            <Bookmark className="w-7 h-7" />
           </div>
-          <h2 className="text-xl font-bold text-white mb-2">Your Watchlist is Empty</h2>
-          <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto mb-6 leading-relaxed">
-            Start adding movies and series to create your personalized library. CineNOVA's AI will learn your taste and generate hyper-tailored recommendations!
+          <h2 className="text-xl font-bold text-[#F3F0E9] mb-2">Your Watchlist is Empty</h2>
+          <p className="text-xs sm:text-sm text-[#92949C] max-w-md mx-auto mb-6 leading-relaxed">
+            Start saving films and series to curate your private library. CineNOVA&apos;s engine will analyze your taste and surface tailored recommendations.
           </p>
-          <div className="flex justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3">
             <button
               onClick={onNavigateHome}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs sm:text-sm transition-all"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#D6A85F] hover:bg-[#E7BD7C] text-[#101114] font-semibold text-xs sm:text-sm transition-colors duration-200"
             >
               Browse Trending Titles <ArrowRight className="w-4 h-4" />
             </button>
             <button
               onClick={onNavigateAiStudio}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#191D30] hover:bg-[#222742] text-cyan-300 font-semibold text-xs sm:text-sm border border-cyan-500/20 transition-all"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#191B20] hover:bg-[#202229] text-[#F3F0E9] font-medium text-xs sm:text-sm border border-[#252830] hover:border-[#353944] transition-colors duration-200"
             >
-              <Sparkles className="w-4 h-4" /> Open AI Studio
+              <Sparkles className="w-4 h-4 text-[#D6A85F]" /> Open AI Studio
             </button>
           </div>
         </div>
       )}
 
-      {/* Model-Generated Taste Profile Row (if generated) */}
-      {personalizedRecs.length > 0 && (
-        <div className="mt-12 pt-8 border-t border-white/10">
+      {/* Model-Generated Taste Profile Row */}
+      {(loadingRecs || personalizedRecs.length > 0) && (
+        <div className="mt-8 pt-4 border-t border-[#252830]">
           <MovieRow
             title="AI Recommended for You Based on Your Watchlist"
             subtitle="Pretrained model composite taste vector calculation"

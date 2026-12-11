@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Key, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -19,6 +19,20 @@ export const TmdbKeyModal: React.FC<TmdbKeyModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      clearTimeout(focusTimer);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -51,39 +65,39 @@ export const TmdbKeyModal: React.FC<TmdbKeyModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="TMDB API Configuration"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md bg-[#121525] border border-violet-500/30 rounded-2xl p-6 shadow-2xl"
+        className="relative w-full max-w-md surface-modal rounded-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
           aria-label="Close modal"
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-[#92949C] hover:text-[#F3F0E9] hover:bg-[#202229] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A85F]"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-violet-600/20 border border-violet-500/30 flex items-center justify-center text-violet-400">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-xl bg-[#191B20] border border-[#252830] flex items-center justify-center text-[#D6A85F]">
             <Key className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-gray-100">TMDB API Connection</h3>
-            <p className="text-xs text-gray-400">Connect your TMDB Key for live streaming data</p>
+            <h3 className="text-lg font-semibold text-[#F3F0E9]">TMDB API Connection</h3>
+            <p className="text-xs text-[#92949C]">Connect your TMDB key for live metadata and imagery</p>
           </div>
         </div>
 
-        <div className="mb-5 p-3 rounded-xl bg-[#191D30] border border-white/5 flex items-center justify-between">
-          <span className="text-xs text-gray-300 font-medium">Current Status:</span>
+        <div className="mb-5 p-3.5 rounded-xl bg-[#191B20] border border-[#252830] flex items-center justify-between">
+          <span className="text-xs text-[#92949C] font-medium">Current Status</span>
           {isConfigured ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" /> TMDB Connected
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-400">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[#D6A85F]/10 border border-[#D6A85F]/30 text-[#D6A85F]">
               <AlertCircle className="w-3.5 h-3.5" /> Offline Catalog Mode
             </span>
           )}
@@ -91,46 +105,48 @@ export const TmdbKeyModal: React.FC<TmdbKeyModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-gray-300 mb-1.5">
+            <label htmlFor="tmdb-key-input" className="block text-xs font-medium text-[#F3F0E9] mb-1.5">
               Enter TMDB API Key (v3)
             </label>
             <input
+              id="tmdb-key-input"
+              ref={inputRef}
               type="password"
               placeholder="e.g. 1a2b3c4d5e6f7g8h9i0j..."
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#191D30] border border-white/10 text-white placeholder-gray-500 text-sm focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition-all"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#191B20] border border-[#252830] text-[#F3F0E9] placeholder-[#686B75] text-sm focus:outline-none focus:border-[#D6A85F] focus:ring-1 focus:ring-[#D6A85F] transition-colors duration-200"
               required
             />
-            <p className="text-[11px] text-gray-400 mt-1 flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" /> Key is proxied securely by CineNOVA backend
+            <p className="text-[11px] text-[#92949C] mt-1.5 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D6A85F]" /> Key is proxied securely by the CineNOVA backend
             </p>
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-xs text-red-300">
               {error}
             </div>
           )}
 
           {message && (
-            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300">
               {message}
             </div>
           )}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-sm font-medium transition-colors"
+              className="flex-1 py-2.5 rounded-lg bg-[#191B20] hover:bg-[#202229] border border-[#252830] text-[#F3F0E9] text-sm font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A85F]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !apiKey.trim()}
-              className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50 text-white text-sm font-semibold transition-all shadow-lg shadow-violet-900/30"
+              className="flex-1 py-2.5 rounded-lg bg-[#D6A85F] hover:bg-[#E7BD7C] disabled:opacity-45 text-[#101114] text-sm font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E7BD7C]"
             >
               {isSubmitting ? 'Saving...' : 'Save & Connect'}
             </button>

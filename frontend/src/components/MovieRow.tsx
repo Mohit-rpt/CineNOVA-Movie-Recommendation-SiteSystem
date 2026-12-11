@@ -10,16 +10,18 @@ interface MovieRowProps {
   isLoading?: boolean;
   onSelectMovie: (movie: Movie) => void;
   isAiRow?: boolean;
+  prioritizeImages?: boolean;
   rightAction?: React.ReactNode;
 }
 
-export const MovieRow: React.FC<MovieRowProps> = ({
+export const MovieRow: React.FC<MovieRowProps> = React.memo(({
   title,
   subtitle,
   movies,
   isLoading = false,
   onSelectMovie,
   isAiRow = false,
+  prioritizeImages = false,
   rightAction
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -38,81 +40,93 @@ export const MovieRow: React.FC<MovieRowProps> = ({
     return null;
   }
 
-  return (
-    <section className="relative my-8 sm:my-10 px-4 sm:px-8 max-w-7xl mx-auto w-full">
-      {/* Row Header */}
-      <div className="flex items-end justify-between mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            {isAiRow && (
-              <span className="p-1 rounded-md bg-violet-600/20 border border-violet-500/40 text-violet-400">
-                <Sparkles className="w-4 h-4 text-cyan-300" />
-              </span>
-            )}
-            <h3 className={`text-lg sm:text-2xl font-bold tracking-tight text-gray-100 ${
-              isAiRow ? 'text-transparent bg-clip-text bg-gradient-to-r from-violet-300 via-cyan-200 to-indigo-300' : ''
-            }`}>
-              {title}
-            </h3>
-          </div>
-          {subtitle && (
-            <p className="text-xs sm:text-sm text-gray-400 mt-0.5">{subtitle}</p>
-          )}
-        </div>
+  const hasHeaderTitle = Boolean(title || subtitle || rightAction);
+  const showDesktopArrows = movies.length > 0 || isLoading;
 
-        <div className="flex items-center gap-2">
-          {rightAction}
-          {/* Scroll Arrows for Desktop */}
-          <div className="hidden sm:flex items-center gap-1.5 ml-2">
-            <button
-              onClick={() => scroll('left')}
-              aria-label={`Scroll ${title} left`}
-              className="p-2 rounded-full bg-[#191D30]/80 hover:bg-violet-600 border border-white/10 text-gray-300 hover:text-white transition-colors duration-200"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => scroll('right')}
-              aria-label={`Scroll ${title} right`}
-              className="p-2 rounded-full bg-[#191D30]/80 hover:bg-violet-600 border border-white/10 text-gray-300 hover:text-white transition-colors duration-200"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+  return (
+    <section className={`relative ${title ? 'py-6 sm:py-8 px-4 sm:px-8 max-w-7xl mx-auto w-full' : 'mt-4 w-full'}`}>
+      {/* Row Header */}
+      {(hasHeaderTitle || showDesktopArrows) && (
+        <div className={`flex items-end justify-between gap-4 ${hasHeaderTitle ? 'mb-4' : 'mb-2.5'}`}>
+          <div className="min-w-0">
+            {title && (
+              <div className="flex items-center gap-2.5">
+                {isAiRow && (
+                  <span className="p-1.5 rounded-md bg-[#202229] border border-[#252830] text-[#D6A85F] flex-none">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F0E9] truncate">
+                  {title}
+                </h3>
+              </div>
+            )}
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-[#92949C] mt-1">{subtitle}</p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-none">
+            {rightAction}
+            {/* Scroll Arrows for Desktop */}
+            {showDesktopArrows && (
+              <div className="hidden sm:flex items-center gap-1.5 ml-1">
+                <button
+                  onClick={() => scroll('left')}
+                  aria-label={`Scroll ${title || 'recommendations'} left`}
+                  className="p-2 rounded-lg bg-[#191B20] hover:bg-[#202229] border border-[#252830] hover:border-[#D6A85F]/50 text-[#92949C] hover:text-[#F3F0E9] transition-colors duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A85F]"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => scroll('right')}
+                  aria-label={`Scroll ${title || 'recommendations'} right`}
+                  className="p-2 rounded-lg bg-[#191B20] hover:bg-[#202229] border border-[#252830] hover:border-[#D6A85F]/50 text-[#92949C] hover:text-[#F3F0E9] transition-colors duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A85F]"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      )}
 
       {/* Cards Carousel */}
       <div
         ref={scrollContainerRef}
         tabIndex={0}
-        aria-label={`${title} carousel`}
-        className="flex gap-3 sm:gap-4.5 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory pb-3 pt-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500/50 rounded-xl"
+        aria-label={`${title || 'Movie'} carousel`}
+        className="flex gap-3.5 sm:gap-4 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory pb-2 pt-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#D6A85F]/60 rounded-xl"
       >
         {isLoading
           ? Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="flex-none w-[140px] sm:w-[170px] md:w-[195px] flex flex-col gap-2 animate-pulse"
+                className="flex-none w-[144px] sm:w-[172px] md:w-[192px] flex flex-col animate-pulse"
               >
-                <div className="aspect-[2/3] w-full rounded-xl bg-[#191D30] border border-white/5" />
-                <div className="h-4 bg-[#191D30] rounded w-3/4" />
-                <div className="h-3 bg-[#191D30] rounded w-1/2" />
+                <div className="aspect-[2/3] w-full rounded-xl bg-[#191B20] border border-[#252830]" />
+                <div className="mt-2.5 px-0.5 space-y-1.5 min-h-[38px]">
+                  <div className="h-3.5 bg-[#191B20] rounded w-3/4" />
+                  <div className="h-3 bg-[#191B20] rounded w-1/2" />
+                </div>
               </div>
             ))
-          : movies.map((movie) => (
+          : movies.map((movie, index) => (
               <div
                 key={movie.id || movie.tmdb_id || movie.title}
-                className="flex-none w-[140px] sm:w-[170px] md:w-[195px] snap-start"
+                className="flex-none w-[144px] sm:w-[172px] md:w-[192px] snap-start"
               >
                 <MovieCard
                   movie={movie}
                   onSelect={onSelectMovie}
                   showAiBadge={isAiRow}
+                  priority={prioritizeImages && index < 5}
                 />
               </div>
             ))}
       </div>
     </section>
   );
-};
+});
+
+MovieRow.displayName = 'MovieRow';
